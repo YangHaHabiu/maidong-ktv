@@ -81,8 +81,7 @@ Web 版通过浏览器访问 OpenList 曲库。电视负责播放，手机共用
 ```yaml
 services:
   maidong-ktv-web:
-    build:
-      context: ./web-openlist
+    image: ccr.ccs.tencentyun.com/yanghaha/maidong:v1
     restart: unless-stopped
     init: true
     ports:
@@ -94,10 +93,11 @@ volumes:
   web-ktv-data:
 ```
 
-在仓库根目录启动服务。
+在仓库根目录拉取镜像并启动服务。如果腾讯云镜像仓库设为私有，先运行 `docker login ccr.ccs.tencentyun.com`。
 
 ```sh
-docker compose -f compose.web.yml up -d --build
+docker compose -f compose.web.yml pull
+docker compose -f compose.web.yml up -d
 ```
 
 `web-ktv-data` 保存 OpenList 连接配置、曲库索引、队列、收藏和播放历史。已有持久化目录时，可将挂载换成宿主机上的数据目录，例如 `"E:/DockerData/maidong-ktv-web/data:/data"`。

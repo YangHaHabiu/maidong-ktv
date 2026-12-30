@@ -1,7 +1,6 @@
 services:
   maidong-ktv-web:
-    build:
-      context: ./web-openlist
+    image: ccr.ccs.tencentyun.com/yanghaha/maidong:v1
     restart: unless-stopped
     init: true
     ports:

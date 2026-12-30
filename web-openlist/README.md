@@ -4,7 +4,9 @@
 
 ## Docker 部署
 
-在本目录（`web-openlist`）构建镜像。将外部目录挂载到 `/data`，保存 OpenList 连接、曲库索引、队列、收藏和播放历史。
+从项目根目录运行 `docker compose -f compose.web.yml up -d` 即可使用腾讯云上的预构建镜像。私有仓库需要先登录 `ccr.ccs.tencentyun.com`。
+
+也可在本目录（`web-openlist`）自行构建。将外部目录挂载到 `/data`，保存 OpenList 连接、曲库索引、队列、收藏和播放历史。
 
 ```sh
 docker build -t maidong-ktv-web .
