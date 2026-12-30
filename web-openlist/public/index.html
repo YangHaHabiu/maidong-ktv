@@ -22,10 +22,12 @@
     <section id="login" class="form-panel" hidden>
       <h1>连接 OpenList</h1>
       <form id="loginForm">
-        <label>OpenList 服务地址<input type="url" name="server" placeholder="http://NAS地址:5244" autocomplete="url" spellcheck="false" required></label>
+        <label>OpenList 服务地址<input type="url" name="server" placeholder="http://NAS地址:5244" autocomplete="url" spellcheck="false" aria-describedby="savedAddressHint" required>
+          <small class="hint" id="savedAddressHint" hidden>已有曲库时，留空即可使用服务器保存的地址。</small>
+        </label>
         <label>OpenList 账号<input name="username" placeholder="访客访问可留空" autocomplete="username"></label>
-        <label>登录密码<input type="password" name="loginPassword" autocomplete="current-password"></label>
-        <label>目录密码<input type="password" name="directoryPassword" autocomplete="off" placeholder="没有目录密码可留空"></label>
+        <div class="password-field"><label>登录密码<input type="password" name="loginPassword" autocomplete="current-password"></label></div>
+        <div class="password-field"><label>目录密码<input type="password" name="directoryPassword" autocomplete="off" placeholder="没有目录密码可留空"></label></div>
         <label id="loginRoot" hidden>歌曲目录<input name="root" value="/" disabled></label>
         <p class="hint" id="setupHint" hidden>账号基本路径已指向歌曲目录时，填 /。首次连接成功后会自动扫描。</p>
         <button type="submit" class="primary">连接并进入</button>
@@ -132,10 +134,10 @@
           <form id="settingsForm">
             <label>OpenList 服务地址<input type="url" name="server" placeholder="http://NAS地址:5244" autocomplete="url" spellcheck="false" required></label>
             <label>OpenList 账号<input name="username" placeholder="访客访问可留空" autocomplete="off"></label>
-            <label>登录密码<input type="password" name="loginPassword" autocomplete="off"></label>
+            <div class="password-field"><label>登录密码<input type="password" name="loginPassword" autocomplete="off"></label></div>
             <label>歌曲目录<input name="root" value="/" required></label>
             <p class="hint">账号的基本路径已设为 /KTV 时，歌曲目录填 /。</p>
-            <label>目录密码<input type="password" name="directoryPassword" autocomplete="off" placeholder="没有目录密码可留空"></label>
+            <div class="password-field"><label>目录密码<input type="password" name="directoryPassword" autocomplete="off" placeholder="没有目录密码可留空"></label></div>
             <button type="submit" class="primary">连接并保存</button>
           </form>
           <div class="scan">
@@ -148,5 +150,14 @@
     </dialog>
     <p id="message" class="message" role="status" hidden></p>
   </main>
+  <template id="passwordToggle">
+    <button type="button" class="password-toggle" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" focusable="false">
+        <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/>
+        <circle cx="12" cy="12" r="2.5"/>
+        <path class="eye-slash" d="M4 4l16 16"/>
+      </svg>
+    </button>
+  </template>
 </body>
 </html>

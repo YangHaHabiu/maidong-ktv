@@ -1,6 +1,6 @@
 services:
   maidong-ktv-web:
-    image: ccr.ccs.tencentyun.com/yanghaha/maidong:v1.0.1
+    image: ccr.ccs.tencentyun.com/yanghaha/maidong:v1.0.2
     restart: unless-stopped
     init: true
     ports:

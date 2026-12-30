@@ -160,8 +160,9 @@ class Library {
 
   async authenticate(input) {
     const config = this.config;
-    if (input.server !== undefined && serviceAddress(String(input.server).trim()) !== config.server) {
-      throw new Error('请填写当前曲库的 OpenList 服务地址。更换服务请在网盘设置中操作。');
+    const server = String(input.server ?? '').trim();
+    if (server && serviceAddress(server) !== config.server) {
+      throw new Error('输入的地址与当前曲库不同。请清空地址，使用服务器保存的 OpenList 地址登录。');
     }
     const username = String(input.username || '').trim();
     const loginPassword = String(input.loginPassword || '');

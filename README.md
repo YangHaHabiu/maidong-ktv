@@ -81,7 +81,7 @@ Web 版通过浏览器访问 OpenList 曲库。电视负责播放，手机共用
 ```yaml
 services:
   maidong-ktv-web:
-    image: ccr.ccs.tencentyun.com/yanghaha/maidong:v1.0.1
+    image: ccr.ccs.tencentyun.com/yanghaha/maidong:v1.0.2
     restart: unless-stopped
     init: true
     ports:
@@ -108,7 +108,7 @@ docker compose -f compose.web.yml up -d
 2. 如果账号的基本路径为 `/KTV`，歌曲目录填 `/`。如果账号的基本路径为 `/`，且歌曲挂载在 `/KTV`，歌曲目录填 `/KTV`。
 3. 点击 **连接并进入**。成功后会进入首页并自动扫库。以后添加歌曲，可在 **网盘设置 → 立即加歌** 重新扫描。
 
-电视打开 `http://部署主机IP:8090/tv`，点击 **点歌** 可在右侧抽屉搜索歌曲、管理已点队列及查看收藏和已唱。手机打开 `http://部署主机IP:8090/m` 独立点歌和遥控。两个页面的登录表单均可填写当前曲库的 OpenList 服务地址和凭据。 [Web 版说明](web-openlist/README.md)
+电视打开 `http://部署主机IP:8090/tv`，点击 **点歌** 可在右侧抽屉搜索歌曲、管理已点队列及查看收藏和已唱。手机打开 `http://部署主机IP:8090/m` 独立点歌和遥控。两个页面均使用当前曲库的 OpenList 凭据登录，服务地址可留空以沿用已保存的配置。 [Web 版说明](web-openlist/README.md)
 
 ## 附录 · 贡献者致谢
 

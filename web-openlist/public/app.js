@@ -33,6 +33,36 @@ let catalogKey = '';
 const show = (id, value) => { byId(id).hidden = !value; };
 const set = (id, value) => { byId(id).textContent = value; };
 
+function setSetupMode(required) {
+  needsSetup = required;
+  show('loginRoot', required);
+  show('setupHint', required);
+  show('savedAddressHint', !required);
+  login.root.disabled = !required;
+  login.server.required = required;
+}
+
+function showPassword(input, visible) {
+  const button = input.closest('.password-field').querySelector('.password-toggle');
+  input.type = visible ? 'text' : 'password';
+  button.setAttribute('aria-pressed', visible);
+}
+
+function clearPasswords(form) {
+  for (const input of [form.loginPassword, form.directoryPassword]) {
+    input.value = '';
+    showPassword(input, false);
+  }
+}
+
+for (const field of document.querySelectorAll('.password-field')) {
+  const input = field.querySelector('input');
+  const button = byId('passwordToggle').content.firstElementChild.cloneNode(true);
+  button.setAttribute('aria-label', input.name === 'loginPassword' ? '显示登录密码' : '显示目录密码');
+  button.onclick = () => showPassword(input, input.type === 'password');
+  field.append(button);
+}
+
 function feedback(message, error = false) {
   clearTimeout(messageTimer);
   const id = drawer.open ? 'drawerMessage' : 'message';
@@ -391,12 +421,8 @@ byId('loginForm').addEventListener('submit', async event => {
       directoryPassword: login.directoryPassword.value,
       ...(needsSetup ? { root: login.root.value } : {}),
     });
-    needsSetup = false;
-    show('loginRoot', false);
-    show('setupHint', false);
-    login.root.disabled = true;
-    login.loginPassword.value = '';
-    login.directoryPassword.value = '';
+    setSetupMode(false);
+    clearPasswords(login);
     show('message', false);
     await poll();
   } catch (error) { feedback(error.message, true); }
@@ -407,7 +433,7 @@ byId('logout').addEventListener('click', async () => {
 });
 byId('settingsForm').addEventListener('submit', async event => {
   event.preventDefault();
-  const button = event.currentTarget.querySelector('button');
+  const button = event.currentTarget.querySelector('button[type="submit"]');
   button.disabled = true;
   try {
     const formData = {
@@ -416,8 +442,7 @@ byId('settingsForm').addEventListener('submit', async event => {
       ...(settings.directoryPassword.value ? { directoryPassword: settings.directoryPassword.value } : {}),
     };
     await api('/api/settings', formData);
-    settings.loginPassword.value = '';
-    settings.directoryPassword.value = '';
+    clearPasswords(settings);
     settingsLoaded = false;
     feedback('OpenList 连接已保存');
     await poll();
@@ -481,10 +506,7 @@ video.onerror = () => { if (mediaUrl && video.error) playerError = '这个媒体
 async function initialize() {
   try {
     const status = await api('/api/setup');
-    needsSetup = !status.configured;
-    show('loginRoot', needsSetup);
-    show('setupHint', needsSetup);
-    login.root.disabled = !needsSetup;
+    setSetupMode(!status.configured);
     if (needsSetup) view(false);
     else await poll();
   } catch {
