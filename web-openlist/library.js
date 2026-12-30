@@ -83,6 +83,10 @@ async function openListRequest(server, route, body, token = '') {
   }
   if (response.ok && payload?.code === 200 && payload.data) return payload.data;
   if (route.startsWith('auth/')) throw new Error('OpenList 登录失败，请检查账号、密码和账号状态');
+  if (route === 'fs/list' && body.refresh && (response.status === 403 || payload?.code === 403)) {
+    // OpenList requires write permission to force a refresh, even when listing is allowed.
+    return openListRequest(server, route, { ...body, refresh: false }, token);
+  }
   if ([401, 403].includes(response.status) || [401, 403].includes(payload?.code)) {
     throw new Error('OpenList 拒绝访问，请检查登录状态、目录密码和读取权限');
   }
@@ -228,7 +232,10 @@ class Library {
       let page = 1;
       while (true) {
         const data = await openListRequest(config.server, 'fs/list',
-          { path: folder, password: config.password, page, per_page: PAGE_SIZE, refresh: page === 1 }, config.token);
+          { path: folder, password: config.password, page, per_page: PAGE_SIZE, refresh: page === 1 }, config.token)
+          .catch(error => {
+            throw new Error(`扫描目录 ${folder} 失败。 ${error.message}`, { cause: error });
+          });
         const entries = Array.isArray(data.content) ? data.content : [];
         for (const entry of entries) {
           const target = childPath(folder, entry.name);

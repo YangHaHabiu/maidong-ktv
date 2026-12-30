@@ -81,7 +81,7 @@ Web 版通过浏览器访问 OpenList 曲库。电视负责播放，手机共用
 ```yaml
 services:
   maidong-ktv-web:
-    image: ccr.ccs.tencentyun.com/yanghaha/maidong:v1
+    image: ccr.ccs.tencentyun.com/yanghaha/maidong:v1.0.1
     restart: unless-stopped
     init: true
     ports:
