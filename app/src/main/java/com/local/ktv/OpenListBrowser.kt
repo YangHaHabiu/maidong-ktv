@@ -52,6 +52,7 @@ class OpenListBrowser(
         preferences.getString("token", "").orEmpty(),
         preferences.getString("root", "/").orEmpty(),
         preferences.getString("password", "").orEmpty(),
+        preferences.getString("username", "").orEmpty(),
     )
 
     fun saveConfig(config: OpenListConfig) {
@@ -60,6 +61,7 @@ class OpenListBrowser(
             .putString("token", config.token)
             .putString("root", config.root)
             .putString("password", config.password)
+            .putString("username", config.username)
             .apply()
     }
 
@@ -90,7 +92,10 @@ class OpenListBrowser(
             }
         }
         val server = input("服务地址（如 http://192.168.1.10:5244）", saved.server)
-        val token = input("访问令牌（访客访问可留空）", saved.token, true)
+        val username = input("OpenList 账号（访客访问可留空）", saved.username)
+        val loginPassword = input("登录密码", "", true).apply {
+            if (saved.token.isNotBlank()) hint = "留空可沿用当前连接"
+        }
         val root = input("歌曲目录（如 /KTV）", saved.root)
         val password = input("目录密码（可留空）", saved.password, true)
         val dialog = AlertDialog.Builder(activity).setTitle("OpenList 连接设置")
@@ -103,31 +108,32 @@ class OpenListBrowser(
                 onChanged()
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val candidate = runCatching {
-                    OpenListConfig(OpenListPaths.server(server.text.toString()), token.text.toString().trim(),
-                        OpenListPaths.normalize(root.text.toString()), password.text.toString())
-                }.getOrElse { toast(it.message ?: "连接设置无效"); return@setOnClickListener }
+                val address = server.text.toString()
+                val directory = root.text.toString()
+                val account = username.text.toString()
+                val credentials = loginPassword.text.toString()
+                val directoryPassword = password.text.toString()
                 val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 button.isEnabled = false
                 button.text = "正在连接…"
                 executor.execute {
-                    val result = runCatching { OpenListClient(candidate).list(candidate.root, 1) }
+                    val result = runCatching { saved.connect(address, directory, account, credentials, directoryPassword) }
                     main.post {
                         if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@post
                         button.isEnabled = true
                         button.text = "连接并保存"
                         result.onSuccess {
-                            saveConfig(candidate)
+                            saveConfig(it)
                             dialog.dismiss()
                             onChanged()
-                        }.onFailure { toast("连接失败，请检查地址、令牌、目录密码和服务状态") }
+                        }.onFailure { toast(openListSetupError(it)) }
                     }
                 }
             }
         }
         present(dialog)
         // 遥控器样式会关闭触摸焦点；输入框仍需支持点击编辑。
-        listOf(server, token, root, password).forEach { it.isFocusableInTouchMode = true }
+        listOf(server, username, loginPassword, root, password).forEach { it.isFocusableInTouchMode = true }
     }
 
     private fun showQrDialog(url: String) {
@@ -214,15 +220,3 @@ internal class OpenListMobileSession(private val now: () -> Long = System::nanoT
             MessageDigest.isEqual(candidate.toByteArray(), active.toByteArray())
     }
 }
-
-internal fun OpenListConfig.withMobileSettings(
-    server: String,
-    root: String,
-    token: String?,
-    password: String?,
-): OpenListConfig = OpenListConfig(
-    server,
-    token ?: if (server == this.server) this.token else "",
-    root,
-    password ?: if (server == this.server) this.password else "",
-)

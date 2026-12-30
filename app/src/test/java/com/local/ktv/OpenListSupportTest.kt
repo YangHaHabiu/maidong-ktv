@@ -38,16 +38,76 @@ class OpenListSupportTest {
         assertFalse(session.allows(current))
     }
 
-    @Test fun mobileSetupOnlyReusesCredentialsForTheSavedServer() {
-        val old = OpenListConfig("https://nas.example", "old-token", "/old", "old-password")
-        val same = old.withMobileSettings(old.server, "/new", null, null)
-        assertEquals(old.copy(root = "/new"), same)
-        val moved = old.withMobileSettings("https://new.example", "/new", null, null)
-        assertEquals("", moved.token)
-        assertEquals("", moved.password)
-        val entered = old.withMobileSettings("https://new.example", "/new", "new-token", "new-password")
-        assertEquals("new-token", entered.token)
-        assertEquals("new-password", entered.password)
+    @Test fun setupOnlyReusesSavedTokensForTheSameServerAndAccount() {
+        val authenticated = LocalServer { request ->
+            assertEquals("/api/fs/list", request.path)
+            assertEquals("old-token", request.headers["authorization"])
+            assertEquals("old-password", JSONObject(request.body).getString("password"))
+            Response(body = """{"code":200,"data":{}}""")
+        }
+        val guest = LocalServer { request ->
+            assertEquals("/api/fs/list", request.path)
+            assertNull(request.headers["authorization"])
+            assertEquals("", JSONObject(request.body).getString("password"))
+            Response(body = """{"code":200,"data":{}}""")
+        }
+        try {
+            val legacy = OpenListConfig(authenticated.url, "old-token", "/old", "old-password")
+            assertEquals(legacy.copy(root = "/new"), legacy.connect(authenticated.url, "/new", "", "", null))
+            val saved = legacy.copy(username = "ktv-player")
+            assertEquals(saved.copy(root = "/new"), saved.connect(authenticated.url, "/new", "ktv-player", "", null))
+            val moved = saved.connect(guest.url, "/new", "", "", null)
+            assertEquals(OpenListConfig(guest.url, root = "/new"), moved)
+            assertThrows(OpenListSetupException::class.java) {
+                saved.connect(guest.url, "/", "ktv-player", "", null)
+            }
+            assertThrows(OpenListSetupException::class.java) {
+                saved.connect(authenticated.url, "/", "another-user", "", null)
+            }
+        } finally {
+            try { authenticated.close() } finally { guest.close() }
+        }
+    }
+
+    @Test fun accountLoginObtainsTokenBeforeCheckingTheSongDirectory() {
+        val requests = mutableListOf<String>()
+        val server = LocalServer { request ->
+            requests += request.path
+            val body = JSONObject(request.body)
+            if (request.path == "/api/auth/login/hash") {
+                assertNull(request.headers["authorization"])
+                assertEquals("ktv-player", body.getString("username"))
+                assertEquals("078249a31553775fb3c6ae901df1def584618544fdefdd2adad09983519ef360", body.getString("password"))
+                Response(body = """{"code":200,"data":{"token":"account-token"}}""")
+            } else {
+                assertEquals("/api/fs/list", request.path)
+                assertEquals("account-token", request.headers["authorization"])
+                assertEquals("/", body.getString("path"))
+                assertEquals("目录密码", body.getString("password"))
+                Response(body = """{"code":200,"data":{}}""")
+            }
+        }
+        try {
+            val saved = OpenListConfig(server.url, "old-token")
+            val config = saved.connect(server.url, "/", " ktv-player ", " net-password ", "目录密码")
+            assertEquals(OpenListConfig(server.url, "account-token", "/", "目录密码", "ktv-player"), config)
+        } finally { server.close() }
+        assertEquals(listOf("/api/auth/login/hash", "/api/fs/list"), requests)
+    }
+
+    @Test fun failedAccountLoginDoesNotReadTheDirectoryOrExposeServerMessages() {
+        val server = LocalServer { request ->
+            assertEquals("/api/auth/login/hash", request.path)
+            Response(body = """{"code":400,"message":"private-server-detail","data":null}""")
+        }
+        try {
+            val saved = OpenListConfig(server.url, "old-token")
+            val error = assertThrows(OpenListSetupException::class.java) {
+                saved.connect(server.url, "/", "ktv-player", "wrong-password", null)
+            }
+            assertTrue(error.message.orEmpty().contains("登录失败"))
+            assertFalse(error.message.orEmpty().contains("private-server-detail"))
+        } finally { server.close() }
     }
     @Test fun pathsKeepChineseNamesAndRespectRootBoundary() {
         assertEquals("/KTV/周杰伦 - 晴天 #1.MKV", OpenListPaths.child("/KTV/", "周杰伦 - 晴天 #1.MKV"))

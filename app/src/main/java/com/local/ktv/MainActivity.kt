@@ -3834,6 +3834,7 @@ class MainActivity : AppCompatActivity() {
         return remoteOk(JSONObject()
             .put("server", current.server)
             .put("root", current.root)
+            .put("username", current.username)
             .put("hasToken", current.token.isNotBlank())
             .put("hasPassword", current.password.isNotBlank()))
     }
@@ -3846,16 +3847,16 @@ class MainActivity : AppCompatActivity() {
         val session = openListBrowser.mobileSession
         if (!session.startSave(pairing)) return remoteOpenListPairingError()
         try {
-            val candidate = openListBrowser.config().withMobileSettings(
-                server = OpenListPaths.server(json.optString("server")),
-                root = OpenListPaths.normalize(json.optString("root", "/")),
-                token = if (json.isNull("token")) null else json.optString("token").trim(),
-                password = if (json.isNull("password")) null else json.optString("password"),
-            )
-            try {
-                OpenListClient(candidate).list(candidate.root, 1)
+            val candidate = try {
+                openListBrowser.config().connect(
+                    server = json.optString("server"),
+                    root = json.optString("root", "/"),
+                    username = json.optString("username"),
+                    loginPassword = json.optString("loginPassword"),
+                    directoryPassword = if (json.isNull("password")) null else json.optString("password"),
+                )
             } catch (e: Exception) {
-                return remoteError(400, "OPENLIST_CONNECT_FAILED", "连接失败，请检查地址、令牌、目录密码和服务状态")
+                return remoteError(400, "OPENLIST_CONNECT_FAILED", openListSetupError(e))
             }
             if (!session.finishSave(pairing) { openListBrowser.saveConfig(candidate) }) {
                 return remoteOpenListPairingError()

@@ -2,6 +2,7 @@ const $ = (s) => document.querySelector(s);
 const pairing = window.location.hash.slice(1);
 const submitButton = $("#submitBtn");
 let savedServer = "";
+let savedUsername = "";
 let hasToken = false;
 let hasPassword = false;
 let sessionReady = false;
@@ -21,7 +22,8 @@ function setStatus(text, kind = "") {
 
 function updateCredentialHints() {
   const sameServer = $("#server").value.trim().replace(/\/+$/, "") === savedServer;
-  $("#tokenHint").textContent = sameServer && hasToken ? "（已保存，留空保持不变）" : "";
+  const sameAccount = $("#username").value.trim() === savedUsername;
+  $("#loginHint").textContent = sameServer && sameAccount && hasToken ? "（留空沿用当前连接）" : "";
   $("#passwordHint").textContent = sameServer && hasPassword ? "（已保存，留空保持不变）" : "";
 }
 
@@ -46,9 +48,11 @@ async function loadExisting() {
   try {
     const data = await request("/api/v1/openlist/session");
     savedServer = data.server || "";
+    savedUsername = data.username || "";
     hasToken = data.hasToken;
     hasPassword = data.hasPassword;
     $("#server").value = savedServer;
+    $("#username").value = savedUsername;
     $("#root").value = data.root || "/";
     updateCredentialHints();
     sessionReady = true;
@@ -59,16 +63,17 @@ async function loadExisting() {
 }
 
 $("#server").addEventListener("input", updateCredentialHints);
+$("#username").addEventListener("input", updateCredentialHints);
 $("#openlistForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!sessionReady) return;
   const payload = {
     server: $("#server").value.trim(),
-    root: $("#root").value.trim() || "/"
+    root: $("#root").value.trim() || "/",
+    username: $("#username").value.trim(),
+    loginPassword: $("#loginPassword").value
   };
-  const token = $("#token").value.trim();
   const password = $("#password").value;
-  if (token) payload.token = token;
   if (password) payload.password = password;
 
   submitButton.disabled = true;
@@ -78,7 +83,7 @@ $("#openlistForm").addEventListener("submit", async (e) => {
     const data = await request("/api/v1/openlist", payload);
     sessionReady = false;
     window.history.replaceState(null, "", window.location.pathname);
-    $("#token").value = "";
+    $("#loginPassword").value = "";
     $("#password").value = "";
     setStatus(data.message || "已保存并连接", "ok");
     toast("配置成功，电视端已开始扫描网盘");

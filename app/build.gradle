@@ -29,21 +29,21 @@ android {
             }
         }
         targetSdk 25
-        versionCode 26
-        versionName "3.0.4"
+        versionCode 27
+        versionName "3.0.5"
 
     }
 
     // 回归媒体保存在应用测试目录，不打包进交付 APK。
 
 
-    // 签名配置:使用已有的 ktv_keystore.jks
+    // CI 或 fork 可以通过环境变量指定自己的发布签名。
     signingConfigs {
         release {
-            storeFile rootProject.file("ktv_keystore.jks")
-            storePassword "123456"
-            keyAlias "ktv"
-            keyPassword "123456"
+            storeFile rootProject.file(providers.environmentVariable("MAIDONG_RELEASE_KEYSTORE").getOrElse("ktv_keystore.jks"))
+            storePassword providers.environmentVariable("MAIDONG_RELEASE_STORE_PASSWORD").getOrElse("123456")
+            keyAlias providers.environmentVariable("MAIDONG_RELEASE_KEY_ALIAS").getOrElse("ktv")
+            keyPassword providers.environmentVariable("MAIDONG_RELEASE_KEY_PASSWORD").getOrElse("123456")
         }
     }
 
