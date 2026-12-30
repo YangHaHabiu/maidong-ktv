@@ -70,6 +70,46 @@
 
 三种位置统一识别应用编号文件与 `歌手-歌名` 文件。详细配置、权限及连接测试见 [OpenList 设置说明](docs/openlist.md)。
 
+## Web 版部署（`web-openlist`）
+
+Web 版通过浏览器访问 OpenList 曲库。电视负责播放，手机共用同一个点歌队列。部署前先准备 Docker Compose 和可访问的 OpenList 服务，并在 OpenList 中挂载歌曲目录。
+
+### Docker Compose
+
+仓库根目录已包含 [`compose.web.yml`](compose.web.yml)，其配置如下。
+
+```yaml
+services:
+  maidong-ktv-web:
+    build:
+      context: ./web-openlist
+    restart: unless-stopped
+    init: true
+    ports:
+      - "8090:8090"
+    volumes:
+      - web-ktv-data:/data
+
+volumes:
+  web-ktv-data:
+```
+
+在仓库根目录启动服务。
+
+```sh
+docker compose -f compose.web.yml up -d --build
+```
+
+`web-ktv-data` 保存 OpenList 连接配置、曲库索引、队列、收藏和播放历史。已有持久化目录时，可将挂载换成宿主机上的数据目录，例如 `"E:/DockerData/maidong-ktv-web/data:/data"`。
+
+### 首次配置
+
+1. 在局域网内打开 `http://部署主机IP:8090/`。填写容器能访问的 OpenList 地址、账号、登录密码和歌曲目录。有目录密码时也一并填写。
+2. 如果账号的基本路径为 `/KTV`，歌曲目录填 `/`。如果账号的基本路径为 `/`，且歌曲挂载在 `/KTV`，歌曲目录填 `/KTV`。
+3. 点击 **连接并进入**。成功后会进入首页并自动扫库。以后添加歌曲，可在 **网盘设置 → 立即加歌** 重新扫描。
+
+电视打开 `http://部署主机IP:8090/tv`，手机打开 `http://部署主机IP:8090/m`。新浏览器也使用同一套 OpenList 凭据登录。 [Web 版说明](web-openlist/README.md)
+
 ## 附录 · 贡献者致谢
 
 仓库首页右侧的「贡献者」由 Gitee 自动统计。点击「全部」可查看本分支的完整名单，Gitee 可能提示登录。 [Gitee 贡献者](https://gitee.com/yangyachao-X/maidong-ktv/contributors?ref=feature%2Figeba-media)

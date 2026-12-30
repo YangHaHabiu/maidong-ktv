@@ -1,0 +1,13 @@
+services:
+  maidong-ktv-web:
+    build:
+      context: ./web-openlist
+    restart: unless-stopped
+    init: true
+    ports:
+      - "8090:8090"
+    volumes:
+      - web-ktv-data:/data
+
+volumes:
+  web-ktv-data:
