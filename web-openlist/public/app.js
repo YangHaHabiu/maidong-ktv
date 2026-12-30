@@ -1,7 +1,13 @@
 'use strict';
 
 const byId = id => document.getElementById(id);
-const mode = location.pathname === '/m' ? 'mobile' : location.pathname === '/settings' ? 'settings' : 'tv';
+const mobile = /^\/m\/?$/.test(location.pathname);
+const drawer = byId('drawer');
+const panelTitles = { songs: '点歌', queue: '已点', favorites: '收藏', history: '已唱', remote: '遥控', settings: '网盘设置' };
+let panel = '';
+let wantsPlayer = !mobile && matchMedia('(min-width: 800px)').matches;
+let ownsPlayer = false;
+let opener;
 const playerId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
 const video = byId('video');
 const settings = byId('settingsForm').elements;
@@ -29,10 +35,13 @@ const set = (id, value) => { byId(id).textContent = value; };
 
 function feedback(message, error = false) {
   clearTimeout(messageTimer);
-  set('message', message);
-  byId('message').classList.toggle('error', error);
-  show('message', true);
-  messageTimer = setTimeout(() => show('message', false), 4200);
+  const id = drawer.open ? 'drawerMessage' : 'message';
+  show('message', false);
+  show('drawerMessage', false);
+  set(id, message);
+  byId(id).classList.toggle('error', error);
+  show(id, true);
+  messageTimer = setTimeout(() => show(id, false), 4200);
 }
 
 async function api(url, data) {
@@ -56,16 +65,38 @@ function disconnectPlayer() {
 }
 
 function view(authorized) {
+  const entering = authorized && !signedIn;
   signedIn = authorized;
-  show('login', !needsSetup && !authorized);
+  show('login', !authorized);
   show('nav', authorized);
-  show('logout', authorized);
-  show('settings', needsSetup || authorized && mode === 'settings');
-  show('setupHint', needsSetup);
-  show('scanPanel', authorized && mode === 'settings');
-  set('saveSettings', needsSetup ? '连接并进入' : '连接并保存');
-  show('room', authorized && mode !== 'settings');
-  if (!authorized && mediaUrl) disconnectPlayer();
+  show('room', authorized && !mobile);
+  if (entering && (location.hash === '#settings' || location.pathname === '/settings')) openPanel('settings');
+  else if (entering && mobile) openPanel('songs');
+  if (!authorized) {
+    if (drawer.open) drawer.close();
+    if (mediaUrl) disconnectPlayer();
+    ownsPlayer = false;
+  }
+}
+
+function openPanel(name, trigger) {
+  const changed = panel !== name;
+  panel = name;
+  favoritesOnly = name === 'favorites';
+  set('drawerTitle', panelTitles[name]);
+  show('libraryView', name === 'songs' || favoritesOnly);
+  for (const section of ['queue', 'history', 'remote', 'settings']) show(section + 'View', name === section);
+  for (const button of document.querySelectorAll('[data-view]')) {
+    button.setAttribute('aria-pressed', button.dataset.view === name);
+  }
+  const wasOpen = drawer.open;
+  if (!wasOpen) {
+    opener = trigger;
+    if (mobile) drawer.show();
+    else drawer.showModal();
+  }
+  if (changed) byId('drawerBody').scrollTop = 0;
+  if ((changed || !wasOpen) && (name === 'songs' || favoritesOnly)) songs(1);
 }
 
 function stageMessage(message) {
@@ -75,16 +106,28 @@ function stageMessage(message) {
 
 function renderPlayerSummary(state) {
   const song = state.queue[0]?.song;
+  const next = state.queue[1]?.song;
   set('nowTitle', song?.title || '等待点歌');
   set('nowSinger', song?.singer || '');
+  set('remoteTitle', song?.title || '等待点歌');
+  set('remoteSinger', song?.singer || '');
+  set('nextTitle', next ? '下一首 · ' + next.title : '');
+  show('nextTitle', Boolean(next));
+  set('connection', 'OpenList · ' + state.library.count + ' 首');
+  byId('connection').toggleAttribute('data-active', state.library.connected);
+  byId('playStatus').toggleAttribute('data-active', ownsPlayer);
+  set('drawerSummary', state.library.count + ' 首歌曲 · ' + (state.tv ? '电视播放器已连接' : '电视播放器未连接'));
   for (const button of document.querySelectorAll('[data-action]')) button.disabled = !song;
-  if (document.activeElement !== byId('volume')) byId('volume').value = Math.round(state.volume * 100);
-  byId('play').disabled = !song;
-  if (mode === 'mobile') {
-    set('play', state.paused ? '继续' : '暂停');
-    show('track', state.tracks > 1);
-    set('track', state.track === 1 ? '伴唱' : '原唱');
-    set('playerStatus', state.tv ? '电视播放器已连接' : '请在电视浏览器打开「电视播放」');
+  for (const input of document.querySelectorAll('[data-volume]')) {
+    if (document.activeElement !== input) input.value = Math.round(state.volume * 100);
+  }
+  for (const button of document.querySelectorAll('[data-player-play]')) {
+    button.disabled = !song;
+    button.textContent = ownsPlayer && autoplayBlocked ? '启用播放' : state.paused ? '继续' : '暂停';
+  }
+  for (const button of document.querySelectorAll('[data-track]')) {
+    button.hidden = state.tracks <= 1;
+    button.textContent = state.track === 1 ? '伴唱' : '原唱';
   }
 }
 
@@ -126,14 +169,15 @@ function renderQueue(state) {
   const key = JSON.stringify([state.queue, state.history]);
   if (queueKey === key) return;
   queueKey = key;
-  set('queueCount', state.queue.length + ' 首');
+  set('queueBadge', state.queue.length);
+  set('drawerQueueBadge', state.queue.length);
   show('queueEmpty', !state.queue.length);
   byId('queue').replaceChildren(...state.queue.map(({ id, song }, index) => itemRow(song, index ? [
     { label: '下一首', run: async () => { await api('/api/queue/edit', { id, action: 'next' }); await poll(); } },
     { label: '移除', run: async () => { await api('/api/queue/edit', { id, action: 'remove' }); await poll(); } },
-  ] : [], index === 0 ? '♪ ' : (index + 1) + '. ')));
-  show('historyBox', Boolean(state.history.length));
-  byId('history').replaceChildren(...state.history.slice(0, 15).map(({ song }) => itemRow(song, [
+  ] : [], index === 0 ? '当前 · ' : (index + 1) + '. ')));
+  show('historyEmpty', !state.history.length);
+  byId('history').replaceChildren(...state.history.map(({ song }) => itemRow(song, [
     { label: '再点一次', run: () => order(song) },
   ])));
 }
@@ -141,7 +185,9 @@ function renderQueue(state) {
 async function songs(page = searchPage) {
   const version = ++resultsVersion;
   const query = byId('query').value;
-  const params = new URLSearchParams({ q: query, page, filter: favoritesOnly ? 'favorites' : '' });
+  const params = new URLSearchParams({
+    q: query, page, field: byId('searchField').value, filter: favoritesOnly ? 'favorites' : '',
+  });
   try {
     const result = await api('/api/songs?' + params);
     if (version !== resultsVersion) return;
@@ -210,8 +256,8 @@ function tryPlay() {
   video.play().catch(error => {
     if (error.name === 'NotAllowedError') {
       autoplayBlocked = true;
-      set('play', '启用播放');
-      set('playerStatus', '首次播放需要点击「启用播放」');
+      renderPlayerSummary(room);
+      set('playStatus', '点击「启用播放」开始');
     }
   });
 }
@@ -229,16 +275,18 @@ function applyTrack(track) {
 async function tick(state) {
   const result = await api('/api/player/tick', { playerId });
   const media = result.media;
+  ownsPlayer = result.owner;
+  show('playHere', !ownsPlayer);
   if (!result.owner || !media) {
     if (mediaUrl) disconnectPlayer();
     playerEntry = '';
-    show('track', false);
     if (!result.owner) {
+      wantsPlayer = false;
       stageMessage('另一台电视正在播放');
-      set('playerStatus', '可以在本页搜索和点歌');
+      set('playStatus', '遥控模式');
     } else {
       stageMessage('等待点歌');
-      set('playerStatus', '从曲库点歌，或打开手机点歌页');
+      set('playStatus', '待播放');
     }
     return;
   }
@@ -248,16 +296,14 @@ async function tick(state) {
     playerError = '';
     replaySeen = state.replay;
   }
-  show('track', media.tracks > 1);
-  set('track', state.track === 1 ? '伴唱' : '原唱');
   if (media.error || playerError) {
     stageMessage(media.error || playerError);
-    set('playerStatus', '可以切到下一首');
+    set('playStatus', '播放失败');
     return;
   }
   if (!media.ready) {
     stageMessage('正在准备播放…');
-    set('playerStatus', '正在从 OpenList 读取媒体');
+    set('playStatus', '读取 OpenList');
     return;
   }
   if (mediaUrl !== media.url) loadMedia(media.url);
@@ -270,8 +316,7 @@ async function tick(state) {
   }
   if (state.paused) video.pause();
   else if (video.paused && !autoplayBlocked && video.readyState >= 2) tryPlay();
-  set('play', autoplayBlocked ? '启用播放' : state.paused ? '继续' : '暂停');
-  set('playerStatus', autoplayBlocked ? '首次播放需要点击「启用播放」' : state.paused ? '已暂停' : '');
+  set('playStatus', autoplayBlocked ? '点击「启用播放」开始' : state.paused ? '已暂停' : '播放中');
 }
 
 async function poll() {
@@ -281,19 +326,22 @@ async function poll() {
     room = await api('/api/state');
     view(true);
     const library = room.library;
-    if (mode === 'settings') {
-      renderSettings(library);
-      return;
-    }
-    renderPlayerSummary(room);
+    renderSettings(library);
     renderQueue(room);
-    set('libraryCount', library.count + ' 首');
     const key = JSON.stringify([library.server, library.root, library.scannedAt, library.count,
       library.scan.running, library.scan.error, room.favorites]);
-    if (key !== catalogKey) { catalogKey = key; await songs(); }
-    if (mode === 'tv') await tick(room);
+    if (key !== catalogKey) {
+      catalogKey = key;
+      if (drawer.open && (panel === 'songs' || panel === 'favorites')) songs();
+    }
+    if (wantsPlayer) await tick(room);
+    else if (!mobile) {
+      stageMessage(room.tv ? '另一台电视正在播放' : '点击「在本机播放」启用播放器');
+      set('playStatus', '遥控模式');
+    }
+    renderPlayerSummary(room);
   } catch (error) {
-    if (signedIn) set('playerStatus', error.message);
+    if (signedIn && !mobile) set('playStatus', error.message);
     else view(false);
   } finally { polling = false; }
 }
@@ -310,23 +358,46 @@ function timeLabel(seconds) {
   return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
 }
 
-document.querySelector('nav a[href="/' + (mode === 'mobile' ? 'm' : mode) + '"]')?.setAttribute('aria-current', 'page');
-byId('room').classList.toggle('remote', mode === 'mobile');
-show('stage', mode === 'tv');
-show('fullscreen', mode === 'tv');
-show('progress', mode === 'tv');
+document.body.classList.toggle('mobile-page', mobile);
+if (mobile) document.querySelector('.brand').href = '/m';
+show('drawerClose', !mobile);
+for (const button of document.querySelectorAll('[data-open-panel]')) {
+  button.onclick = () => openPanel(button.dataset.openPanel, button);
+}
+for (const button of document.querySelectorAll('[data-view]')) {
+  button.onclick = () => openPanel(button.dataset.view, button);
+}
+byId('drawerClose').onclick = () => drawer.close();
+drawer.addEventListener('click', event => {
+  if (!mobile && event.target === drawer) {
+    const { left, right, top, bottom } = drawer.getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) drawer.close();
+  }
+});
+drawer.addEventListener('close', () => {
+  ++resultsVersion;
+  show('drawerMessage', false);
+  if (signedIn) opener?.focus({ preventScroll: true });
+});
 byId('loginForm').addEventListener('submit', async event => {
   event.preventDefault();
-  const button = event.currentTarget.querySelector('button');
+  const button = event.currentTarget.querySelector('button[type="submit"]');
   button.disabled = true;
   try {
-    await api('/api/login', {
+    await api(needsSetup ? '/api/setup' : '/api/login', {
+      server: login.server.value.trim(),
       username: login.username.value,
       loginPassword: login.loginPassword.value,
       directoryPassword: login.directoryPassword.value,
+      ...(needsSetup ? { root: login.root.value } : {}),
     });
+    needsSetup = false;
+    show('loginRoot', false);
+    show('setupHint', false);
+    login.root.disabled = true;
     login.loginPassword.value = '';
     login.directoryPassword.value = '';
+    show('message', false);
     await poll();
   } catch (error) { feedback(error.message, true); }
   finally { button.disabled = false; }
@@ -344,11 +415,6 @@ byId('settingsForm').addEventListener('submit', async event => {
       loginPassword: settings.loginPassword.value,
       ...(settings.directoryPassword.value ? { directoryPassword: settings.directoryPassword.value } : {}),
     };
-    if (needsSetup) {
-      await api('/api/setup', formData);
-      location.replace(mode === 'mobile' ? '/m' : '/tv');
-      return;
-    }
     await api('/api/settings', formData);
     settings.loginPassword.value = '';
     settings.directoryPassword.value = '';
@@ -363,32 +429,44 @@ byId('scanButton').addEventListener('click', async () => {
   catch (error) { feedback(error.message, true); }
 });
 byId('searchForm').addEventListener('submit', event => { event.preventDefault(); songs(1); });
-for (const id of ['allSongs', 'favorites']) {
-  byId(id).addEventListener('click', () => {
-    favoritesOnly = id === 'favorites';
-    byId('allSongs').setAttribute('aria-pressed', !favoritesOnly);
-    byId('favorites').setAttribute('aria-pressed', favoritesOnly);
+byId('searchField').onchange = () => songs(1);
+for (const key of [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '退格', '清空']) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = key;
+  button.onclick = () => {
+    const input = byId('query');
+    input.value = key === '清空' ? '' : key === '退格' ? input.value.slice(0, -1) : input.value + key;
     songs(1);
-  });
+  };
+  byId('keys').append(button);
 }
 byId('prevPage').onclick = () => songs(searchPage - 1);
 byId('nextPage').onclick = () => songs(searchPage + 1);
-byId('play').onclick = () => {
-  if (mode === 'tv' && (autoplayBlocked || room?.paused)) {
+byId('playHere').onclick = () => {
+  wantsPlayer = true;
+  poll();
+};
+for (const button of document.querySelectorAll('[data-player-play]')) button.onclick = () => {
+  if (ownsPlayer && (autoplayBlocked || room?.paused)) {
     autoplayBlocked = false;
     if (video.readyState >= 2) tryPlay();
     action('resume');
   } else action(room?.paused ? 'resume' : 'pause');
 };
 for (const button of document.querySelectorAll('[data-action]')) button.onclick = () => action(button.dataset.action);
-byId('track').onclick = () => action('track', { track: room?.track === 1 ? 0 : 1 });
+for (const button of document.querySelectorAll('[data-track]')) {
+  button.onclick = () => action('track', { track: room?.track === 1 ? 0 : 1 });
+}
 byId('fullscreen').onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen?.();
-  else if (byId('stage').requestFullscreen) byId('stage').requestFullscreen().catch(() => feedback('浏览器未允许全屏', true));
+  else if (byId('room').requestFullscreen) byId('room').requestFullscreen().catch(() => feedback('浏览器未允许全屏', true));
   else video.webkitEnterFullscreen?.();
 };
-byId('volume').onchange = event => action('volume', { volume: Number(event.target.value) / 100 });
-byId('seek').onchange = event => { if (Number.isFinite(video.duration)) video.currentTime = Number(event.target.value) * video.duration / 100; };
+for (const input of document.querySelectorAll('[data-volume]')) {
+  input.onchange = () => action('volume', { volume: Number(input.value) / 100 });
+}
+byId('seek').oninput = event => { if (Number.isFinite(video.duration)) video.currentTime = Number(event.target.value) * video.duration / 100; };
 video.ontimeupdate = () => {
   const seek = byId('seek');
   seek.disabled = !Number.isFinite(video.duration) || video.duration <= 0;
@@ -404,15 +482,9 @@ async function initialize() {
   try {
     const status = await api('/api/setup');
     needsSetup = !status.configured;
-    for (const [id, field, required] of [
-      ['loginAccount', login.username, status.requiresAccount],
-      ['loginSecret', login.loginPassword, status.requiresAccount],
-      ['loginDirectory', login.directoryPassword, status.requiresDirectoryPassword],
-    ]) {
-      show(id, required);
-      field.required = required;
-      field.disabled = !required;
-    }
+    show('loginRoot', needsSetup);
+    show('setupHint', needsSetup);
+    login.root.disabled = !needsSetup;
     if (needsSetup) view(false);
     else await poll();
   } catch {

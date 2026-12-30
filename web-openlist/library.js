@@ -140,7 +140,11 @@ class Library {
   reindex() {
     const songs = this.config && this.catalog.source === this.config.source ? this.catalog.songs : [];
     this.songs = new Map(songs.map(song => [song.id, song]));
-    this.searchIndex = songs.map(song => ({ song, keys: [song.title, song.singer, song.name].flatMap(searchable) }));
+    this.searchIndex = songs.map(song => {
+      const title = searchable(song.title);
+      const singer = searchable(song.singer);
+      return { song, title, singer, all: [...title, ...singer, ...searchable(song.name)] };
+    });
   }
 
   settings() {
@@ -152,6 +156,9 @@ class Library {
 
   async authenticate(input) {
     const config = this.config;
+    if (input.server !== undefined && serviceAddress(String(input.server).trim()) !== config.server) {
+      throw new Error('请填写当前曲库的 OpenList 服务地址。更换服务请在网盘设置中操作。');
+    }
     const username = String(input.username || '').trim();
     const loginPassword = String(input.loginPassword || '');
     const password = String(input.directoryPassword || '');
@@ -246,10 +253,11 @@ class Library {
     this.reindex();
   }
 
-  search(query, page, filter = null) {
+  search(query, page, filter = null, field = '') {
     const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    const items = this.searchIndex.filter(({ song, keys }) =>
-      (!filter || filter.has(song.id)) && terms.every(term => keys.some(key => key.includes(term))));
+    const scope = field === 'title' || field === 'singer' ? field : 'all';
+    const items = this.searchIndex.filter(item =>
+      (!filter || filter.has(item.song.id)) && terms.every(term => item[scope].some(key => key.includes(term))));
     const offset = (page - 1) * 24;
     return { total: items.length, page, pageSize: 24, songs: items.slice(offset, offset + 24).map(item => publicSong(item.song)) };
   }

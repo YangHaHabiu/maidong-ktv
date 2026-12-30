@@ -174,7 +174,8 @@ async function api(req, res, url) {
   if (method === 'GET' && p === '/api/songs') {
     const page = Math.max(1, Math.min(5000, Number.parseInt(url.searchParams.get('page'), 10) || 1));
     const filter = url.searchParams.get('filter') === 'favorites' ? new Set(room.favorites) : null;
-    return json(res, 200, library.search((url.searchParams.get('q') || '').slice(0, 100), page, filter));
+    const query = (url.searchParams.get('q') || '').slice(0, 100);
+    return json(res, 200, library.search(query, page, filter, url.searchParams.get('field')));
   }
   if (method === 'POST' && p === '/api/settings') {
     const scope = sessionScope();
@@ -241,7 +242,9 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascr
   '.css': 'text/css; charset=utf-8', '.m3u8': 'application/vnd.apple.mpegurl', '.ts': 'video/mp2t' };
 const ASSETS = new Map([
   ['/', path.join(publicDir, 'index.html')], ['/tv', path.join(publicDir, 'index.html')],
-  ['/m', path.join(publicDir, 'index.html')], ['/settings', path.join(publicDir, 'index.html')],
+  ['/tv/', path.join(publicDir, 'index.html')],
+  ['/m', path.join(publicDir, 'index.html')], ['/m/', path.join(publicDir, 'index.html')],
+  ['/settings', path.join(publicDir, 'index.html')],
   ['/app.js', path.join(publicDir, 'app.js')], ['/style.css', path.join(publicDir, 'style.css')],
   ['/hls.js', path.join(publicDir, 'hls.min.js')],
 ]);
