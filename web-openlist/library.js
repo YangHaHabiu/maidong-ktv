@@ -152,17 +152,22 @@ class Library {
   }
 
   settings() {
-    const { server = '', username = '', root = '/', token = '', password = '' } = this.config || {};
-    return { server, username, root, connected: Boolean(this.config), hasToken: Boolean(token), hasPassword: Boolean(password),
+    const { server = '', alternateServers = [], username = '', root = '/', token = '', password = '' } = this.config || {};
+    return { server, alternateServers, username, root, connected: Boolean(this.config), hasToken: Boolean(token), hasPassword: Boolean(password),
       count: this.songs.size, scannedAt: this.catalog.source === this.config?.source ? this.catalog.scannedAt || null : null,
       scan: this.scan };
   }
 
+  supportsServer(server) {
+    return server === this.config?.server || Boolean(this.config?.alternateServers?.includes(server));
+  }
+
   async authenticate(input) {
     const config = this.config;
-    const server = String(input.server ?? '').trim();
-    if (server && serviceAddress(server) !== config.server) {
-      throw new Error('输入的地址与当前曲库不同。请清空地址，使用服务器保存的 OpenList 地址登录。');
+    const address = String(input.server ?? '').trim();
+    const server = address ? serviceAddress(address) : config.server;
+    if (!this.supportsServer(server)) {
+      throw new Error('该地址尚未添加到当前曲库。请用已有地址登录，在网盘设置中添加备用地址。');
     }
     const username = String(input.username || '').trim();
     const loginPassword = String(input.loginPassword || '');
@@ -172,11 +177,13 @@ class Library {
     if (config.password && !timingSafeEqual(Buffer.from(hash(config.password)), Buffer.from(hash(password)))) {
       throw new Error('OpenList 目录密码不正确');
     }
-    const token = username ? await accountToken(config.server, username, loginPassword) : '';
-    await checkDirectory({ ...config, password, token });
-    if (this.config.source !== config.source || this.config.password !== config.password || this.saving) {
+    const token = username ? await accountToken(server, username, loginPassword) : '';
+    await checkDirectory({ ...config, server, password, token });
+    if (this.config.source !== config.source || this.config.password !== config.password ||
+        this.saving || !this.supportsServer(server)) {
       throw new Error('网盘设置已更新，请重新登录');
     }
+    if (server !== config.server) return { server, token };
     if (this.config.token !== token) {
       const updated = { ...this.config, token };
       writeJson(this.configPath, updated);
@@ -201,7 +208,12 @@ class Library {
       if (username && !token) throw new Error('请输入 OpenList 登录密码');
       const password = input.directoryPassword === undefined ? previous?.password || '' : String(input.directoryPassword);
       const source = hash(JSON.stringify([server, username, root]));
-      const config = { server, username, root, token, password, source };
+      const addresses = input.alternateServers === undefined ? previous?.alternateServers || [] : input.alternateServers;
+      if (!Array.isArray(addresses) || addresses.some(address => typeof address !== 'string')) {
+        throw new Error('备用地址格式无效');
+      }
+      const alternateServers = [...new Set(addresses.map(address => serviceAddress(address.trim())))].filter(address => address !== server);
+      const config = { server, alternateServers, username, root, token, password, source };
       await checkDirectory(config);
       const changed = this.config?.source !== source;
       writeJson(this.configPath, config);
@@ -216,11 +228,11 @@ class Library {
     }
   }
 
-  startScan() {
+  startScan(connection) {
     if (!this.config) throw new Error('请先保存 OpenList 连接设置');
     if (this.scan.running || this.saving) throw new Error('已有网盘操作正在进行');
     this.scan = { running: true, folders: 0, files: 0, error: '' };
-    this.scanFolders(this.config).catch(error => { this.scan.error = error.message; })
+    this.scanFolders({ ...this.config, ...connection }).catch(error => { this.scan.error = error.message; })
       .finally(() => { this.scan.running = false; });
   }
 
@@ -270,9 +282,9 @@ class Library {
     return { total: items.length, page, pageSize: 24, songs: items.slice(offset, offset + 24).map(item => publicSong(item.song)) };
   }
 
-  async media(song) {
-    const config = this.config;
-    if (!config || this.songs.get(song.id) !== song) throw new Error('该歌曲不在当前曲库');
+  async media(song, connection) {
+    if (!this.config || this.songs.get(song.id) !== song) throw new Error('该歌曲不在当前曲库');
+    const config = { ...this.config, ...connection };
     const data = await openListRequest(config.server, 'fs/get', { path: song.path, password: config.password }, config.token);
     if (data.is_dir || !data.raw_url) throw new Error('OpenList 没有返回文件播放地址');
     const url = new URL(data.raw_url, config.server + '/');

@@ -72,7 +72,7 @@
 
 ## Web 版部署（`web-openlist`）
 
-Web 版通过浏览器访问 OpenList 曲库。电视负责播放，手机共用同一个点歌队列。部署前先准备 Docker Compose 和可访问的 OpenList 服务，并在 OpenList 中挂载歌曲目录。
+Web 版通过浏览器访问 OpenList 曲库。打开电视页后自动进入独立点歌空间，手机扫码即可加入并遥控。部署前先准备 Docker Compose 和可访问的 OpenList 服务，并在 OpenList 中挂载歌曲目录。
 
 ### Docker Compose
 
@@ -81,7 +81,7 @@ Web 版通过浏览器访问 OpenList 曲库。电视负责播放，手机共用
 ```yaml
 services:
   maidong-ktv-web:
-    image: ccr.ccs.tencentyun.com/yanghaha/maidong:v1.0.2
+    image: ccr.ccs.tencentyun.com/yanghaha/maidong:v1.0.5
     restart: unless-stopped
     init: true
     ports:
@@ -100,7 +100,7 @@ docker compose -f compose.web.yml pull
 docker compose -f compose.web.yml up -d
 ```
 
-`web-ktv-data` 保存 OpenList 连接配置、曲库索引、队列、收藏和播放历史。已有持久化目录时，可将挂载换成宿主机上的数据目录，例如 `"E:/DockerData/maidong-ktv-web/data:/data"`。
+`web-ktv-data` 保存 OpenList 连接配置、曲库索引和各点歌空间的数据。已有持久化目录时，可将挂载换成宿主机上的数据目录，例如 `"E:/DockerData/maidong-ktv-web/data:/data"`。
 
 ### 首次配置
 
@@ -108,7 +108,7 @@ docker compose -f compose.web.yml up -d
 2. 如果账号的基本路径为 `/KTV`，歌曲目录填 `/`。如果账号的基本路径为 `/`，且歌曲挂载在 `/KTV`，歌曲目录填 `/KTV`。
 3. 点击 **连接并进入**。成功后会进入首页并自动扫库。以后添加歌曲，可在 **网盘设置 → 立即加歌** 重新扫描。
 
-电视打开 `http://部署主机IP:8090/tv`，点击 **点歌** 可在右侧抽屉搜索歌曲、管理已点队列及查看收藏和已唱。手机打开 `http://部署主机IP:8090/m` 独立点歌和遥控。两个页面均使用当前曲库的 OpenList 凭据登录，服务地址可留空以沿用已保存的配置。 [Web 版说明](web-openlist/README.md)
+电视打开 `http://部署主机IP:8090/tv`，登录后点击 **点歌** 可直接点播。点 **扫码点歌**，手机扫码即可给这台电视点歌和遥控。手机也可以直接打开 `http://部署主机IP:8090/m`，登录后使用自己的点歌空间。 [Web 版说明](web-openlist/README.md)
 
 ## 附录 · 贡献者致谢
 

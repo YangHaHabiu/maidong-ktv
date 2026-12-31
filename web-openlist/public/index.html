@@ -7,6 +7,7 @@
   <title>麦动 KTV</title>
   <link rel="stylesheet" href="/style.css">
   <script defer src="/hls.js"></script>
+  <script defer src="/qrcode.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
@@ -14,16 +15,22 @@
     <a class="brand" href="/tv"><span class="brand-icon" aria-hidden="true">♪</span><span>麦动 <strong>KTV</strong></span></a>
     <div class="head-actions" id="nav" hidden>
       <span class="connection" id="connection"></span>
-      <button type="button" data-open-panel="settings">网盘设置</button>
+      <button type="button" id="mobilePairing" data-open-panel="pairing" hidden>扫码点歌</button>
+      <button type="button" id="settingsButton" data-open-panel="settings">网盘设置</button>
       <button type="button" id="logout" class="quiet">退出</button>
     </div>
   </header>
   <main>
+    <section id="pairingError" class="form-panel" hidden>
+      <h1>点歌空间不可用</h1>
+      <p id="pairingErrorText" class="hint"></p>
+      <a id="ownSpaceLink" class="pairing-link" href="/tv">开启自己的点歌空间</a>
+    </section>
     <section id="login" class="form-panel" hidden>
       <h1>连接 OpenList</h1>
       <form id="loginForm">
         <label>OpenList 服务地址<input type="url" name="server" placeholder="http://NAS地址:5244" autocomplete="url" spellcheck="false" aria-describedby="savedAddressHint" required>
-          <small class="hint" id="savedAddressHint" hidden>已有曲库时，留空即可使用服务器保存的地址。</small>
+          <small class="hint" id="savedAddressHint" hidden>填写网盘设置中保存的任一地址，或留空使用默认地址。</small>
         </label>
         <label>OpenList 账号<input name="username" placeholder="访客访问可留空" autocomplete="username"></label>
         <div class="password-field"><label>登录密码<input type="password" name="loginPassword" autocomplete="current-password"></label></div>
@@ -69,6 +76,7 @@
             <button type="button" id="fullscreen">全屏</button>
           </div>
           <div class="order-actions">
+            <button type="button" data-open-panel="pairing">扫码点歌</button>
             <button type="button" class="queue-link" data-open-panel="queue">已点 <span id="queueBadge">0</span></button>
             <button type="button" class="primary order-button" data-open-panel="songs"><span aria-hidden="true">＋</span> 点歌</button>
           </div>
@@ -130,9 +138,19 @@
             <label class="volume">音量 <input data-volume type="range" min="0" max="100" value="80" aria-label="遥控音量"></label>
           </div>
         </section>
+        <section id="pairingView" class="pairing-panel" hidden>
+          <p class="hint">用手机相机扫描，加入当前点歌空间。</p>
+          <canvas id="pairingQr" class="pairing-qr" role="img" aria-label="手机点歌二维码" hidden></canvas>
+          <a id="pairingLink" class="pairing-link" hidden>打开手机点歌链接</a>
+          <a id="pairingTvLink" class="pairing-link" hidden>打开本空间的电视页</a>
+        </section>
         <section id="settingsView" class="form-panel" hidden>
           <form id="settingsForm">
             <label>OpenList 服务地址<input type="url" name="server" placeholder="http://NAS地址:5244" autocomplete="url" spellcheck="false" required></label>
+            <label>OpenList 备用地址<textarea name="alternateServers" rows="2" spellcheck="false" autocomplete="off" placeholder="每行一个地址"></textarea>
+              <small class="hint">填写指向同一曲库的内网或公网地址。</small>
+            </label>
+            <p class="hint" id="connectedServer"></p>
             <label>OpenList 账号<input name="username" placeholder="访客访问可留空" autocomplete="off"></label>
             <div class="password-field"><label>登录密码<input type="password" name="loginPassword" autocomplete="off"></label></div>
             <label>歌曲目录<input name="root" value="/" required></label>

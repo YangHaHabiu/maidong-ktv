@@ -55,9 +55,10 @@ function startFfmpeg(input, folder, video, audioCount, signal) {
 }
 
 class Playback {
-  constructor(library, port) {
+  constructor(library, port, roomId) {
     this.library = library;
     this.port = port;
+    this.roomId = roomId;
     this.job = null;
   }
 
@@ -73,26 +74,28 @@ class Playback {
     }
   }
 
-  prepare(item, song) {
-    if (this.job?.item !== item) {
+  prepare(item, song, connection) {
+    const server = connection?.server || this.library.config.server;
+    if (this.job?.item !== item || this.job.server !== server) {
       this.stop();
       const job = {
-        id: randomUUID(), item, dir: fs.mkdtempSync(path.join(os.tmpdir(), 'maidong-web-')),
+        id: randomUUID(), item, server, dir: fs.mkdtempSync(path.join(os.tmpdir(), 'maidong-web-')),
         playlist: 'index.m3u8', tracks: 1, required: [], error: '', abort: new AbortController(),
       };
       this.job = job;
-      job.done = this.generate(job, song).catch(error => { job.error = error.message; });
+      job.done = this.generate(job, song, connection).catch(error => { job.error = error.message; });
     }
     const job = this.job;
     const ready = !job.error && job.required.length > 0 &&
       job.required.every(file => fs.existsSync(path.join(job.dir, file)));
-    return { ready, error: job.error, tracks: job.tracks, url: ready ? '/media/' + job.id + '/' + job.playlist : null };
+    return { ready, error: job.error, tracks: job.tracks,
+      url: ready ? '/media/' + this.roomId + '/' + job.id + '/' + job.playlist : null };
   }
 
-  async generate(job, song) {
-    job.upstream = await this.library.media(song);
+  async generate(job, song, connection) {
+    job.upstream = await this.library.media(song, connection);
     job.abort.signal.throwIfAborted();
-    const input = 'http://127.0.0.1:' + this.port + '/internal/media/' + job.id;
+    const input = 'http://127.0.0.1:' + this.port + '/internal/media/' + this.roomId + '/' + job.id;
     const streams = await probe(input, job.abort.signal);
     const video = streams.find(stream => stream.codec_type === 'video' && !stream.disposition?.attached_pic);
     const audioCount = streams.filter(stream => stream.codec_type === 'audio').length;
